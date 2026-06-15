@@ -40,38 +40,46 @@ describe("ReBAC graph performance", () => {
     expect(elapsedMs).toBeLessThan(250);
   });
 
-  it("loads a selected user's neighborhood with tuple-key reads instead of scanning all users", async () => {
-    mockReadOpenFgaTuples.mockImplementation(async (options?: { tuple?: { user?: string } }) => {
-      if (options?.tuple?.user === "user:alice-sub") {
-        return {
-          continuationToken: undefined,
-          tuples: [
-            {
-              key: {
-                user: "user:alice-sub",
-                relation: "member",
-                object: "team:platform",
-              },
+  it("loads a selected user's neighborhood without invalid user-only tuple-key reads", async () => {
+    mockReadOpenFgaTuples
+      .mockResolvedValueOnce({
+        continuationToken: undefined,
+        tuples: [
+          {
+            key: {
+              user: "user:alice-sub",
+              relation: "member",
+              object: "team:platform",
             },
-          ],
-        };
-      }
-      if (options?.tuple?.user === "team:platform#member") {
-        return {
-          continuationToken: undefined,
-          tuples: [
-            {
-              key: {
-                user: "team:platform#member",
-                relation: "user",
-                object: "agent:incident-agent",
-              },
+          },
+          {
+            key: {
+              user: "user:bob-sub",
+              relation: "member",
+              object: "team:frontend",
             },
-          ],
-        };
-      }
-      return { continuationToken: undefined, tuples: [] };
-    });
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        continuationToken: undefined,
+        tuples: [
+          {
+            key: {
+              user: "team:platform#member",
+              relation: "user",
+              object: "agent:incident-agent",
+            },
+          },
+          {
+            key: {
+              user: "team:frontend#member",
+              relation: "user",
+              object: "agent:web-agent",
+            },
+          },
+        ],
+      });
 
     const { queryRebacGraph } = await import("../../rebac-graph");
     const result = await queryRebacGraph({ subject: "user:alice-sub", limit: 100 });
@@ -80,11 +88,14 @@ describe("ReBAC graph performance", () => {
       ["user:alice-sub", "member", "team:platform"],
       ["team:platform#member", "user", "agent:incident-agent"],
     ]);
-    expect(mockReadOpenFgaTuples).toHaveBeenCalledWith(
-      expect.objectContaining({ tuple: { user: "user:alice-sub" } })
+    expect(mockReadOpenFgaTuples).toHaveBeenCalledTimes(2);
+    expect(mockReadOpenFgaTuples).toHaveBeenNthCalledWith(
+      1,
+      expect.not.objectContaining({ tuple: expect.anything() })
     );
-    expect(mockReadOpenFgaTuples).toHaveBeenCalledWith(
-      expect.objectContaining({ tuple: { user: "team:platform#member" } })
+    expect(mockReadOpenFgaTuples).toHaveBeenNthCalledWith(
+      2,
+      expect.not.objectContaining({ tuple: expect.anything() })
     );
   });
 });

@@ -411,16 +411,17 @@ function buildModelTopology(maxEdges: number): Pick<RebacGraphResult, "nodes" | 
 async function readTuplesForUser(user: string, maxTuples: number): Promise<OpenFgaTuple[]> {
   const tuples: OpenFgaTuple[] = [];
   let continuationToken: string | undefined;
+  let tuplesRead = 0;
   do {
     const result = await readOpenFgaTuples({
-      tuple: { user },
-      pageSize: Math.min(100, maxTuples - tuples.length),
+      pageSize: Math.min(100, maxTuples - tuplesRead),
       continuationToken,
     });
-    tuples.push(...result.tuples);
+    tuples.push(...result.tuples.filter((tuple) => tuple.key.user === user));
+    tuplesRead += result.tuples.length;
     continuationToken = result.continuationToken;
-  } while (continuationToken && tuples.length < maxTuples);
-  return tuples;
+  } while (continuationToken && tuplesRead < maxTuples && tuples.length < maxTuples);
+  return tuples.slice(0, maxTuples);
 }
 
 async function readTuplesForSubject(subject: string, maxTuples: number): Promise<OpenFgaTuple[]> {
